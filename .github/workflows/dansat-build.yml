@@ -1,4 +1,5 @@
 name: DANSAT build
+# Builds both launcher variants for the DANSAT Android TV target.
 
 on:
   push:

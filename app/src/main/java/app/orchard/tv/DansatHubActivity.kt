@@ -59,8 +59,8 @@ class DansatHubActivity : Activity() {
 
         section(root, "مشاهدة مجانية قانونية")
         action(root, "YouTube", { openUrl("https://www.youtube.com/") })
-        action(root, "Plex – حسب التوفر في بلدك", { openUrl("https://watch.plex.tv/") })
-        action(root, "Pluto TV – حسب التوفر في بلدك", { openUrl("https://pluto.tv/") })
+        action(root, "شاهد – المحتوى المجاني المتاح", { openUrl("https://shahid.mbc.net/") })
+        action(root, "FIFA+ – مباريات ومحتوى مجاني حسب الحقوق", { openUrl("https://www.fifa.com/fifaplus/") })
 
         section(root, "إعدادات الجهاز")
         action(root, "Wi-Fi", { openSettings(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) })
@@ -77,7 +77,7 @@ class DansatHubActivity : Activity() {
     }
 
     private fun addTvInputs(root: LinearLayout) {
-        val manager = getSystemService(TvInputManager::class.java)
+        val manager = getSystemService(android.content.Context.TV_INPUT_SERVICE) as? TvInputManager
         val inputs = runCatching { manager?.tvInputList.orEmpty() }
             .getOrDefault(emptyList())
             .filter { it.type == TvInputInfo.TYPE_HDMI }

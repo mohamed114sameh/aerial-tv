@@ -860,8 +860,17 @@ object Wallpapers {
 
     private fun rebuildList() {
         val daily = readDailyIndex().map { Wallpaper("daily:${it.first}", WallpaperKind.Daily, it.second, it.third) }
-        val zh = Locale.getDefault().language == "zh"
-        val builtins = Gradients.presets.map { Wallpaper("grad:${it.key}", WallpaperKind.Builtin, if (zh) it.nameZh else it.nameEn) }
+        val language = Locale.getDefault().language
+        val zh = language == "zh"
+        val ar = language == "ar"
+        val builtins = Gradients.presets.mapIndexed { index, preset ->
+            val label = when {
+                zh -> preset.nameZh
+                ar -> "موكا ${String.format(Locale.ROOT, "%02d", index + 1)}"
+                else -> preset.nameEn
+            }
+            Wallpaper("grad:${preset.key}", WallpaperKind.Builtin, label)
+        }
         val hourly = Wallpaper(ROTATE_BUILTINS, WallpaperKind.Builtin, if (Locale.getDefault().language == "ar") "خلفية كل ساعة" else "Mocha Hourly")
         val photos = (photoDir.listFiles { f -> f.extension == "jpg" } ?: emptyArray())
             .sortedByDescending { it.lastModified() }

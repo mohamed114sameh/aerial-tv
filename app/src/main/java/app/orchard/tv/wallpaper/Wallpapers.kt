@@ -100,15 +100,15 @@ object Wallpapers {
     const val VIDEO_PREFIX = "video:"
     const val SOURCE_PREFIX = "source:"
     /** The picture under a TV input's, for the glass and while the input has nothing to show. */
-    private const val SOURCE_PICTURE = "hills_night"
+    private const val SOURCE_PICTURE = "mocha_03"
     private const val FOLLOW = "follow"
-    private const val DEFAULT_FALLBACK = "grad:aurora"
+    private const val DEFAULT_FALLBACK = "grad:mocha_03"
 
     /** Let go this close to where the picture was taken: the film did not move on from it. */
     private const val SAME_SPOT_MS = 2_000L
 
     /** The built-ins Personalize offers, one or two of each family; the rest stay for whoever chose them. */
-    val FEATURED_BUILTINS = setOf("grad:hills_dawn", "grad:hills_night", "grad:dunes_gold", "grad:sea_sunset", "grad:waves_blue", "grad:aurora")
+    val FEATURED_BUILTINS = setOf("grad:mocha_01", "grad:mocha_03", "grad:mocha_06", "grad:mocha_10", "grad:mocha_18", "grad:mocha_24")
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

@@ -32,10 +32,10 @@ object Palette {
     val Fill = Color(0x2E787880)
     val FillStrong = Color(0x52787880)
     val Hairline = Color(0x1AFFFFFF)
-    val Green = Color(0xFF30D158)
-    val Orange = Color(0xFFFF9F0A)
+    val Green = Color(0xFF9EAF83)
+    val Orange = Color(0xFFD2A36A)
     val Red = Color(0xFFFF453A)
-    val Blue = Color(0xFF0A84FF)
+    val Blue = Color(0xFFB88A58)
 
     /** tvOS draws a focused control as a near-white plate with dark content. */
     val Focus = Color(0xFFF5F5F7)

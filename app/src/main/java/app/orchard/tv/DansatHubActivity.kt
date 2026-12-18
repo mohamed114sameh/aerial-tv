@@ -94,7 +94,7 @@ class DansatHubActivity : Activity() {
             return
         }
         inputs.forEachIndexed { index, input ->
-            val label = runCatching { input.loadLabel(packageManager).toString() }
+            val label = runCatching { input.loadLabel(this).toString() }
                 .getOrNull()?.takeIf { it.isNotBlank() } ?: "HDMI ${index + 1}"
             action(root, label, {
                 val uri = TvContract.buildChannelUriForPassthroughInput(input.id)

@@ -94,6 +94,7 @@ object Wallpapers {
     private const val POSTER_H = 540
     const val AUTO = "auto"
     const val ROTATE_PHOTOS = "photos:rotate"
+    const val ROTATE_BUILTINS = "grad:rotate"
     const val LIVE = "aerial:live"
     const val VIDEOS = "videos:mine"
     const val VIDEO_PREFIX = "video:"
@@ -124,7 +125,7 @@ object Wallpapers {
     private val thumbs = HashMap<String, Bitmap>()
 
     var items by mutableStateOf<List<Wallpaper>>(emptyList()); private set
-    var selectedId by mutableStateOf(LATEST_DAILY); private set
+    var selectedId by mutableStateOf("grad:mocha_01"); private set
     /** The screensaver the owner chose; null while it follows the wallpaper ([screensaver]). */
     private var chosenScreensaver by mutableStateOf<ScreensaverMode?>(ScreensaverMode.Aerial)
 
@@ -211,7 +212,7 @@ object Wallpapers {
         started = true
         app = context.applicationContext
         measure(context).let { (w, h) -> screenW = w; screenH = h }
-        selectedId = (prefs.getString("selected", LATEST_DAILY) ?: LATEST_DAILY)
+        selectedId = (prefs.getString("selected", "grad:mocha_01") ?: "grad:mocha_01")
             // A built-in wallpaper from before the Mac-style set: its nearest one now.
             .let { if (it.startsWith("grad:")) "grad:" + Gradients.currentKey(it.removePrefix("grad:")) else it }
         chosenScreensaver = when (val key = prefs.getString("screensaver", null)) {
@@ -300,6 +301,11 @@ object Wallpapers {
         ROTATE_PHOTOS -> items.filter { it.kind == WallpaperKind.Photo }.sortedBy { it.id }.let { photos ->
             if (photos.isEmpty()) resolve(LATEST_DAILY) else photos[Math.floorMod(photoSlot(), photos.size)]
         }
+        ROTATE_BUILTINS -> {
+            val slot = Math.floorMod(hourSlot(), Gradients.presets.size.toLong()).toInt()
+            val preset = Gradients.presets[slot]
+            Wallpaper("grad:${preset.key}", WallpaperKind.Builtin, "Mocha ${slot + 1}")
+        }
         // Inputs are listed after Home starts; until then the input is taken on trust.
         else -> items.firstOrNull { it.id == id }
             ?: if (isSource(id)) Wallpaper(id, WallpaperKind.Source, id.substringAfterLast('/')) else null
@@ -316,16 +322,23 @@ object Wallpapers {
         return (now + java.util.TimeZone.getDefault().getOffset(now)) / 60_000L / minutes
     }
 
-    /** The turn the rotating photo was last picked for; a new one picks the next photo. */
+    /** The turn the rotating photo or hourly wallpaper was last picked for. */
     private var rotatedOn = Long.MIN_VALUE
+
+    private fun hourSlot(): Long = System.currentTimeMillis() / 3_600_000L
 
     /**
      * Moves "My Photos, in turn" on to the photo for now; Aerial calls it whenever Home comes back,
      * and each minute while Home is in front.
      */
     fun rotateIfDue() {
-        if (!started || selectedId != ROTATE_PHOTOS || rotatedOn == photoSlot()) return
-        rebuildBackdrop()
+        if (!started) return
+        val slot = when (selectedId) {
+            ROTATE_PHOTOS -> photoSlot()
+            ROTATE_BUILTINS -> hourSlot()
+            else -> return
+        }
+        if (rotatedOn != slot) rebuildBackdrop()
     }
 
     // ---- pictures ----
@@ -437,7 +450,7 @@ object Wallpapers {
         synchronized(thumbs) { thumbs[id] }?.let { return it }
         // A frame kept meanwhile (useLiveFrame) makes this one old: shown, not kept.
         val version = pictureVersion
-        val wp = (if (id == LATEST_DAILY || id == ROTATE_PHOTOS) resolve(id) else items.firstOrNull { it.id == id }) ?: return null
+        val wp = (if (id == LATEST_DAILY || id == ROTATE_PHOTOS || id == ROTATE_BUILTINS) resolve(id) else items.firstOrNull { it.id == id }) ?: return null
         val b = when (wp.kind) {
             WallpaperKind.Auto -> Gradients.render(Gradients.autoThumb, 384, 216)
             // Not kept while no frame of the film can be had: the next look tries again (issue #1158).
@@ -457,7 +470,7 @@ object Wallpapers {
                 frosted = null
                 return@launch
             }
-            rotatedOn = photoSlot()
+            rotatedOn = if (id == ROTATE_BUILTINS) hourSlot() else photoSlot()
             val wp = resolve(id) ?: resolve(DEFAULT_FALLBACK)
             val key = wp?.let(::bakedKey)
             if (key != null && key == bakedKey && backdrop != null) return@launch
@@ -849,6 +862,7 @@ object Wallpapers {
         val daily = readDailyIndex().map { Wallpaper("daily:${it.first}", WallpaperKind.Daily, it.second, it.third) }
         val zh = Locale.getDefault().language == "zh"
         val builtins = Gradients.presets.map { Wallpaper("grad:${it.key}", WallpaperKind.Builtin, if (zh) it.nameZh else it.nameEn) }
+        val hourly = Wallpaper(ROTATE_BUILTINS, WallpaperKind.Builtin, if (Locale.getDefault().language == "ar") "خلفية كل ساعة" else "Mocha Hourly")
         val photos = (photoDir.listFiles { f -> f.extension == "jpg" } ?: emptyArray())
             .sortedByDescending { it.lastModified() }
             .map { Wallpaper("photo:${it.nameWithoutExtension}", WallpaperKind.Photo, if (zh) "我的照片" else "My Photo") }
@@ -860,7 +874,7 @@ object Wallpapers {
             listOf(Wallpaper(VIDEOS, WallpaperKind.Video, if (zh) "我的视频 · 轮播" else "My Videos, In Turn")) +
                 films.map { Wallpaper(VIDEO_PREFIX + it.id, WallpaperKind.Video, it.name.substringBeforeLast('.').ifBlank { it.name }) }
         val inputs = sources.map { (id, name) -> Wallpaper(SOURCE_PREFIX + id, WallpaperKind.Source, name) }
-        items = listOf(live) + videos + daily + builtins + photos + auto + inputs
+        items = listOf(live) + videos + daily + listOf(hourly) + builtins + photos + auto + inputs
     }
 
     // ---- daily photos ----

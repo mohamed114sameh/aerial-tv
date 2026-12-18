@@ -5,6 +5,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.tv.TvContract
+import android.media.tv.TvInputInfo
+import android.media.tv.TvInputManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -14,11 +17,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** A lightweight Arabic launch hub. It opens installed apps and legal free services; it does not bundle Google binaries. */
+/** Lightweight Arabic hub with real APK selection and Android TV passthrough input discovery. */
 class DansatHubActivity : Activity() {
     private val bg = Color.rgb(24, 20, 18)
     private val gold = Color.rgb(205, 157, 92)
     private val cream = Color.rgb(245, 233, 215)
+    private val requestApk = 7314
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,32 +39,106 @@ class DansatHubActivity : Activity() {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "التطبيقات والخدمات"
+            text = "التطبيقات والخدمات وإدارة الشاشة"
             textSize = 17f
             setTextColor(cream)
             setPadding(0, 4, 0, 18)
         })
+
         section(root, "تطبيقات Google")
-        action(root, "Google Play", { launchPackage("com.android.vending", "market://") })
-        action(root, "YouTube", { launchPackage("com.google.android.youtube.tv", "https://www.youtube.com") })
+        action(root, "Google Play", { launchPackage("com.android.vending", "https://play.google.com/store") })
+        action(root, "YouTube", { launchPackage("com.google.android.youtube.tv", "https://www.youtube.com/tv") })
         action(root, "Chrome", { launchPackage("com.android.chrome", "https://www.google.com/chrome/") })
+
+        section(root, "تثبيت التطبيقات من USB")
+        action(root, "اختيار ملف APK وتثبيته", { chooseApk() })
+        action(root, "إدارة التطبيقات المثبتة", { openSettings(Intent(android.provider.Settings.ACTION_APPLICATION_SETTINGS)) })
+
+        section(root, "مداخل التلفزيون")
+        addTvInputs(root)
+
         section(root, "مشاهدة مجانية قانونية")
-        action(root, "YouTube – محتوى مجاني", { openUrl("https://www.youtube.com/") })
-        action(root, "Plex – مشاهدة مجانية حسب البلد", { openUrl("https://watch.plex.tv/") })
-        action(root, "Pluto TV – حسب التوفر الجغرافي", { openUrl("https://pluto.tv/") })
+        action(root, "YouTube", { openUrl("https://www.youtube.com/") })
+        action(root, "Plex – حسب التوفر في بلدك", { openUrl("https://watch.plex.tv/") })
+        action(root, "Pluto TV – حسب التوفر في بلدك", { openUrl("https://pluto.tv/") })
+
         section(root, "إعدادات الجهاز")
-        action(root, "Wi-Fi", { openSettings(Intent(Settings.ACTION_WIFI_SETTINGS)) })
-        action(root, "Bluetooth", { openSettings(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) })
-        action(root, "إعدادات Android", { openSettings(Intent(Settings.ACTION_SETTINGS)) })
-        action(root, "إدارة التطبيقات", { openSettings(Intent(Settings.ACTION_APPLICATION_SETTINGS)) })
+        action(root, "Wi-Fi", { openSettings(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) })
+        action(root, "Bluetooth", { openSettings(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) })
+        action(root, "إعدادات Android", { openSettings(Intent(android.provider.Settings.ACTION_SETTINGS)) })
+
         root.addView(TextView(this).apply {
-            text = "ملاحظة: التطبيقات غير المثبتة تُفتح صفحتها أو متجرها إن كان متاحًا. توفر الخدمات ومحتواها يختلف حسب البلد والجهاز."
+            text = "تنبيه: تثبيت APK يتطلب موافقة Android وقد يتطلب السماح بالتثبيت من هذا المصدر. ظهور مدخل HDMI والتحويل إليه يعتمدان على تعريفات الشركة المصنّعة في Firmware الشاشة."
             textSize = 13f
             setTextColor(Color.LTGRAY)
             setPadding(0, 16, 0, 0)
         })
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
-        setContentView(scroll)
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
+    }
+
+    private fun addTvInputs(root: LinearLayout) {
+        val manager = getSystemService(TvInputManager::class.java)
+        val inputs = runCatching { manager?.tvInputList.orEmpty() }
+            .getOrDefault(emptyList())
+            .filter { it.type == TvInputInfo.TYPE_HDMI }
+        if (inputs.isEmpty()) {
+            action(root, "فتح إعدادات مصادر التلفزيون", {
+                openSettings(Intent(android.provider.Settings.ACTION_SETTINGS))
+            })
+            root.addView(TextView(this).apply {
+                text = "النظام لم يُعلن عن مداخل HDMI لتطبيقات Android. قد تكون المداخل متاحة فقط من قائمة Source الأصلية في الريموت."
+                textSize = 14f
+                setTextColor(Color.LTGRAY)
+                setPadding(0, 4, 0, 8)
+            })
+            return
+        }
+        inputs.forEachIndexed { index, input ->
+            val label = runCatching { input.loadLabel(packageManager).toString() }
+                .getOrNull()?.takeIf { it.isNotBlank() } ?: "HDMI ${index + 1}"
+            action(root, label, {
+                val uri = TvContract.buildChannelUriForPassthroughInput(input.id)
+                val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { startActivity(intent) } catch (_: ActivityNotFoundException) {
+                    val setup = runCatching { input.createSetupIntent() }.getOrNull()
+                    if (setup != null) openSettings(setup) else openSettings(Intent(android.provider.Settings.ACTION_SETTINGS))
+                }
+            })
+        }
+    }
+
+    private fun chooseApk() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/vnd.android.package-archive"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, requestApk) }
+        catch (_: ActivityNotFoundException) {
+            val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "application/vnd.android.package-archive"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            try { startActivityForResult(fallback, requestApk) } catch (_: ActivityNotFoundException) {
+                openSettings(Intent(android.provider.Settings.ACTION_APPLICATION_SETTINGS))
+            }
+        }
+    }
+
+    @Deprecated("Uses the Android document picker for Android 9 compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != requestApk || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        val install = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { startActivity(install) } catch (_: ActivityNotFoundException) {
+            openSettings(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).setData(Uri.parse("package:$packageName")))
+        } catch (_: SecurityException) {
+            openSettings(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).setData(Uri.parse("package:$packageName")))
+        }
     }
 
     private fun section(root: LinearLayout, title: String) {
@@ -104,14 +182,7 @@ class DansatHubActivity : Activity() {
 
     private fun openSettings(intent: Intent) {
         try { startActivity(intent) } catch (_: ActivityNotFoundException) {
-            try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) { }
+            try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } catch (_: Exception) { }
         }
-    }
-
-    private object Settings {
-        const val ACTION_WIFI_SETTINGS = android.provider.Settings.ACTION_WIFI_SETTINGS
-        const val ACTION_BLUETOOTH_SETTINGS = android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
-        const val ACTION_SETTINGS = android.provider.Settings.ACTION_SETTINGS
-        const val ACTION_APPLICATION_SETTINGS = android.provider.Settings.ACTION_APPLICATION_SETTINGS
     }
 }
